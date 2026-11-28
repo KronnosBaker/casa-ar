@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Residência em AR</title>
+<meta name="theme-color" content="#14110e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Tela única: câmera ocupa tudo; cartão de início sobreposto; barra de controles no rodapé. Visual escuro fixo (câmera). */
+:root{
+  --ink:#f4ede4; --muted:#bfb2a3; --glass:rgba(20,17,14,.78); --glass-2:rgba(20,17,14,.55);
+  --line:rgba(244,237,228,.18); --accent:#e0a06c; --accent-ink:#1d140c; --ok:#7fd1a0; --warn:#f0b36a;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif; --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:#14110e;color:var(--ink);font-family:var(--f-body);font-size:15px;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#ar{position:fixed;inset:0}
+#ar video{object-fit:cover}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--glass-2);color:var(--ink);padding:10px 14px;border-radius:999px;font-weight:600;font-size:14px;min-height:44px}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-size:16px;padding:14px 22px}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:disabled{opacity:.5}
+
+/* cartão de início */
+#intro{position:fixed;inset:0;display:grid;place-items:center;z-index:20;
+  padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px));
+  background:radial-gradient(120% 80% at 50% 0%,#2a2119 0%,#14110e 70%);overflow:auto}
+.card{width:min(520px,100%);display:grid;gap:18px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(28px,7vw,40px);line-height:1.05;margin:0;text-wrap:balance}
+.lead{color:var(--muted);line-height:1.5;margin:0}
+.thumb{width:100%;max-width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+ol.steps{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.45}
+ol.steps li::marker{color:var(--accent);font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.link{color:var(--accent);font-weight:600}
+.err{background:rgba(240,179,106,.12);border:1px solid rgba(240,179,106,.4);color:var(--warn);padding:12px 14px;border-radius:10px;line-height:1.45}
+.small{font-size:12.5px;color:var(--muted);line-height:1.45}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#status{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 14px);
+  background:var(--glass);border:1px solid var(--line);padding:9px 14px;border-radius:999px;font-weight:600;font-size:13.5px;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:calc(100% - 32px)}
+#status i{width:9px;height:9px;border-radius:50%;background:var(--warn);flex:none}
+#status.found i{background:var(--ok)}
+#scan{position:absolute;left:50%;top:50%;width:min(78vw,520px);aspect-ratio:1.414;max-width:100%;transform:translate(-50%,-50%);
+  border:2px dashed rgba(244,237,228,.55);border-radius:14px;transition:opacity .3s}
+#scan.hide{opacity:0}
+#bar{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
+  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 14px) max(16px,env(safe-area-inset-left,0px));
+  background:linear-gradient(to top,rgba(20,17,14,.85),rgba(20,17,14,0))}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--glass-2)}
+.seg .btn{border:0;border-radius:0;background:transparent;padding:10px 12px}
+.seg .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:15;background:rgba(20,17,14,.7);font-weight:600}
+@media (prefers-reduced-motion:reduce){#scan{transition:none}}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"./lib/three/three.module.js",
+  "three/addons/":"./lib/three/addons/"
+}}
+</script>
+</head>
+<body>
+<div id="ar"></div>
+
+<section id="intro" aria-labelledby="t">
+  <div class="card">
+    <div class="eyebrow">Residência 27 × 37 m · realidade aumentada</div>
+    <h1 id="t">A casa em 3D em cima da planta impressa</h1>
+    <p class="lead">Aponte a câmera do celular para a folha da planta. A maquete aparece sobre o desenho, na mesma posição de cada cômodo. Gire o papel ou ande em volta para ver por todos os lados.</p>
+    <img class="thumb" src="assets/marcador-previa.png" alt="Folha-marcador: planta baixa cotada v8 com moldura colorida">
+    <ol class="steps">
+      <li>Imprima a <a class="link" href="marcador-planta-ar.pdf" target="_blank" rel="noopener">folha-marcador em A4</a> (paisagem) ou abra ela na tela do computador.</li>
+      <li>Toque em <b>Abrir câmera</b> e permita o acesso.</li>
+      <li>Enquadre a folha inteira, com boa luz e sem reflexo.</li>
+    </ol>
+    <div class="row"><button class="btn primary" id="go" type="button">Abrir câmera</button></div>
+    <div id="msg" class="err" hidden></div>
+    <p class="small">A folha 1 original do PDF da planta v8 também funciona como marcador, mas a versão com moldura é reconhecida mais rápido. Estudo de apoio: não substitui o projeto assinado por profissional habilitado.</p>
+  </div>
+</section>
+
+<div id="loading" hidden>Carregando a casa…</div>
+
+<div id="hud" hidden>
+  <div id="status" role="status"><i></i><span id="stxt">Procurando a planta…</span></div>
+  <div id="scan"></div>
+  <div id="bar">
+    <button class="btn" id="b-roof" type="button" aria-pressed="true">Telhado</button>
+    <button class="btn" id="b-land" type="button" aria-pressed="true">Terreno</button>
+    <button class="btn" id="b-furn" type="button" aria-pressed="true">Móveis</button>
+    <div class="seg" role="group" aria-label="Tamanho da maquete">
+      <button class="btn" type="button" data-s="1" aria-pressed="true">1×</button>
+      <button class="btn" type="button" data-s="1.6" aria-pressed="false">1,6×</button>
+      <button class="btn" type="button" data-s="2.5" aria-pressed="false">2,5×</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---- Mapeamento planta (metros) -> folha (px a 300 dpi) -> âncora MindAR (largura da imagem = 1)
+// Folha 1 v8: X = 90 + (x + 0,75)·S1 ; Y = 190 + (38,45 − y)·S1 ; S1 = 94,488 px/m (1:125)
+const SW = 3508, SH = 2480, S1 = 1000 / 125 * 300 / 25.4, LW = 27, LD = 37;
+const TARGETS = [ { s: 0.8548387, ox: 254, oy: 180 },   // 0: folha-marcador com moldura
+                  { s: 1, ox: 0, oy: 0 } ];             // 1: folha 1 original do PDF
+const C = { x: 12, y: 26 };                            // centro da casa (para ampliar sem sair do lugar)
+const anchorOf = (t, x, y) => { const X = t.ox + t.s * (90 + (x + .75) * S1), Y = t.oy + t.s * (190 + (38.45 - y) * S1); return [X / SW - .5, (SH / 2 - Y) / SW]; };
+
+const $ = id => document.getElementById(id);
+const msg = t => { $('msg').textContent = t; $('msg').hidden = false; };
+let mindar = null, wrappers = [], sizeMul = 1;
+
+function insecureHint() {
+  if (!window.isSecureContext) return 'Esta página precisa ser aberta por um endereço https:// para usar a câmera.';
+  if (!navigator.mediaDevices?.getUserMedia) return 'Este navegador não libera a câmera aqui. Abra o link direto no Chrome (Android) ou no Safari (iPhone), fora de apps como Instagram ou WhatsApp.';
+  return '';
+}
+{ const h = insecureHint(); if (h) msg(h); }
+
+$('go').addEventListener('click', start);
+
+async function start() {
+  const h = insecureHint(); if (h) { msg(h); return; }
+  $('go').disabled = true; $('msg').hidden = true; $('loading').hidden = false;
+  try {
+    const { MindARThree } = await import('./lib/mindar/mindar-image-three.prod.js');
+    mindar = new MindARThree({ container: $('ar'), imageTargetSrc: 'assets/marcador.mind', maxTrack: 1,
+      uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.004, warmupTolerance: 3, missTolerance: 8 });
+    const { renderer, scene, camera } = mindar;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+    scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b5a48, 1.2));
+
+    const gltf = await new GLTFLoader().loadAsync('assets/casa.glb');
+    const model = gltf.scene;
+    model.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+
+    TARGETS.forEach((t, i) => {
+      const a = mindar.addAnchor(i);
+      const outer = new THREE.Group(), inner = new THREE.Group();
+      const m = i === 0 ? model : model.clone(true);
+      inner.rotation.x = Math.PI / 2;                       // Y-para-cima (3D) -> Z-para-cima (papel)
+      const pivot = new THREE.Group(); pivot.position.set(-(C.x - LW / 2), -(C.y - LD / 2), 0);
+      pivot.add(inner); inner.add(m); outer.add(pivot);
+      const sun = new THREE.DirectionalLight(0xfff1dc, 2.2); sun.position.set(-8, 10, 14); outer.add(sun); outer.add(sun.target);
+      const [u, v] = anchorOf(t, C.x, C.y); outer.position.set(u, v, 0.001);
+      outer.userData.k = t.s * S1 / SW; outer.scale.setScalar(outer.userData.k);
+      a.group.add(outer); wrappers.push({ outer, model: m });
+      a.onTargetFound = () => setFound(true); a.onTargetLost = () => setFound(false);
+    });
+
+    await mindar.start();
+    $('intro').hidden = true; $('loading').hidden = true; $('hud').hidden = false;
+    renderer.setAnimationLoop(() => renderer.render(scene, camera));
+    try { await navigator.wakeLock?.request('screen'); } catch {}
+  } catch (e) {
+    console.error(e); $('loading').hidden = true; $('go').disabled = false;
+    try { mindar?.stop(); } catch {}
+    const n = (e && (e.name || '')) + ' ' + (e && e.message || e);
+    msg(/NotAllowed|Permission|denied/i.test(n)
+      ? 'A câmera foi bloqueada. Libere o acesso à câmera para este site nas configurações do navegador e toque em Abrir câmera de novo.'
+      : /NotFound|Overconstrained|device/i.test(n) ? 'Não encontrei uma câmera neste aparelho.'
+      : 'Não consegui iniciar a realidade aumentada (' + n.trim() + '). Recarregue a página e tente de novo.');
+  }
+}
+
+function setFound(f) {
+  $('status').classList.toggle('found', f);
+  $('stxt').textContent = f ? 'Planta encontrada' : 'Procurando a planta…';
+  $('scan').classList.toggle('hide', f);
+}
+
+function toggle(id, ...names) {
+  $(id).addEventListener('click', () => {
+    const on = $(id).getAttribute('aria-pressed') !== 'true';
+    $(id).setAttribute('aria-pressed', on);
+    wrappers.forEach(w => w.model.traverse(o => { if (names.includes(o.name)) o.visible = on; }));
+  });
+}
+toggle('b-roof', 'roof'); toggle('b-land', 'land', 'base'); toggle('b-furn', 'furn');
+
+document.querySelectorAll('.seg .btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg .btn').forEach(x => x.setAttribute('aria-pressed', x === b));
+  sizeMul = +b.dataset.s; wrappers.forEach(w => w.outer.scale.setScalar(w.outer.userData.k * sizeMul));
+}));
+</script>
+</body>
+</html>
